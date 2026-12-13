@@ -1,6 +1,6 @@
-# 🛍️ Price Tracker — Pipeline ELT (Mercado Livre)
+# 🛍️ Price Tracker — Pipeline ELT de preços de combustíveis (ANP)
 
-Pipeline de dados que extrai preços de produtos da API pública do Mercado Livre, guarda o dado bruto em um Data Lake, carrega de forma idempotente em um Data Warehouse e aplica transformação e testes de qualidade com dbt. Os dados tratados alimentam dashboards no Metabase.
+Pipeline de dados que extrai os preços de combustíveis coletados pela ANP em postos de todo o Brasil, guarda o dado bruto em um Data Lake, carrega de forma idempotente em um Data Warehouse e aplica transformação e testes de qualidade com dbt. Os dados tratados alimentam dashboards no Metabase.
 
 ![Python](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
@@ -8,12 +8,26 @@ Pipeline de dados que extrai preços de produtos da API pública do Mercado Livr
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-unit%20tests-0A9EDC?logo=pytest&logoColor=white)
 
+## 📡 Fonte dos dados
+
+O projeto começou consumindo a busca pública do Mercado Livre (`/sites/MLB/search`). Em 2026 essa API passou a responder **403 Forbidden** sem token, inclusive em endpoints antes abertos (`/sites/MLB/categories`, `/items/{id}`). Manter a fonte exigiria registrar um app e renovar tokens OAuth só para ler preços públicos.
+
+A fonte atual é a **série de preços de combustíveis da ANP** ([dados abertos](https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis)). Ela é pública, não exige autenticação, é atualizada toda semana e é mais rica para rastrear preços:
+
+| Dataset | Produtos | Linhas (últimas 4 semanas) |
+|---|---|---|
+| `gasolina-etanol` | Gasolina, gasolina aditivada, etanol | ~46 mil |
+| `diesel-gnv` | Diesel, diesel S10, GNV | ~21 mil |
+| `glp` | GLP (botijão de 13 kg) | ~13 mil |
+
+Cada linha é uma coleta: posto (CNPJ, nome, bandeira, endereço), produto, data da coleta e preço de venda. O "produto rastreado" do pipeline é o par **posto × combustível** (`id = CNPJ + produto`).
+
 ## 📐 Arquitetura
 
 ```mermaid
 flowchart LR
-    A["API Mercado Livre"] --> B["extract.py"]
-    B -->|"JSON bruto"| C[("MinIO — bucket bronze")]
+    A["ANP — dados abertos (CSV)"] --> B["extract.py"]
+    B -->|"CSV bruto"| C[("MinIO — bucket bronze")]
     B --> D["transform.py"]
     D --> E["load.py — UPSERT"]
     E --> F[("PostgreSQL — prices")]
@@ -34,7 +48,7 @@ O dado bruto é carregado primeiro, sem tratamento — tanto no Data Lake (bucke
 | Camada | Tecnologia | Papel |
 |---|---|---|
 | Linguagem | Python 3.9+ | Extração e execução do pipeline |
-| Extração | `requests` | Consumo da API pública do Mercado Livre |
+| Extração | `requests` | Download dos CSVs de dados abertos da ANP |
 | Data Lake | MinIO (S3-compatible) | Armazenamento do dado bruto (camada bronze) |
 | Banco de dados | PostgreSQL 15 | Data Warehouse (raw + staging) |
 | Transformação | dbt | Modelagem em SQL + testes de qualidade (`unique`, `not_null`) |
