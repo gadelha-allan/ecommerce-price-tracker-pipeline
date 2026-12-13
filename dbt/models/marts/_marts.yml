@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: mart_price_changes
+    description: >
+      Variação de preço de cada produto (posto x combustível) entre duas
+      coletas consecutivas. Uma linha por produto e data de coleta, exceto a
+      primeira coleta de cada produto.
+    columns:
+      - name: days_since_previous
+        description: Dias entre esta coleta e a anterior do mesmo produto.
+      - name: price_change
+        description: Diferença em reais (preço atual - preço anterior).
+      - name: price_change_pct
+        description: Variação percentual em relação à coleta anterior.
+      - name: change_direction
+        description: alta, queda ou estável.
+
+  - name: mart_price_drops
+    description: Reduções de preço entre coletas consecutivas.
+    columns:
+      - name: drop_pct
+        description: Queda percentual em relação à coleta anterior (valor positivo).
+      - name: is_significant
+        description: Queda de pelo menos var('price_drop_threshold_pct') por cento.
+
+  - name: mart_lowest_price_30d
+    description: >
+      Uma linha por produto com coleta nos últimos 30 dias: preço mais
+      recente, menor e maior preço da janela e quanto o preço atual está acima
+      do mínimo.
+    columns:
+      - name: as_of_date
+        description: Data da coleta mais recente da base; a janela é (as_of_date - 30, as_of_date].
+      - name: is_at_lowest
+        description: Verdadeiro se o preço mais recente é o menor da janela.
+      - name: pct_above_lowest
+        description: Quanto o preço mais recente está acima do mínimo de 30 dias, em %.
+
+  - name: mart_weekly_avg_price
+    description: Preço médio, mínimo e máximo por semana, combustível e UF.

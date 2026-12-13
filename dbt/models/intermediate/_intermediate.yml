@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: int_price_history
+    description: >
+      Snapshots com preço válido (não nulo e positivo), cada um com o preço e a
+      data da coleta anterior do mesmo produto.
+    columns:
+      - name: product_id
+        description: CNPJ do posto + combustível.
+      - name: previous_price
+        description: Preço na coleta anterior do mesmo produto; nulo na primeira coleta.
+      - name: previous_snapshot_date
+        description: Data da coleta anterior do mesmo produto.
+      - name: is_latest_snapshot
+        description: Verdadeiro na coleta mais recente de cada produto.
