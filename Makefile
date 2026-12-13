@@ -4,7 +4,7 @@
 COMPOSE ?= docker compose
 ANP_BASE := https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsan
 
-.PHONY: help up run backfill test integration lint down clean
+.PHONY: help up run backfill dashboard test integration lint down clean
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -19,6 +19,9 @@ backfill: up ## Carrega meses fechados da série histórica (MONTHS="2026/10 202
 	$(COMPOSE) run --rm --build \
 		-e ANP_DATASETS="$(foreach m,$(MONTHS),$(ANP_BASE)/$(dir $(m))$(notdir $(m))-gasolina-etanol.csv,$(ANP_BASE)/$(dir $(m))$(notdir $(m))-diesel-gnv.csv,$(ANP_BASE)/$(dir $(m))$(notdir $(m))-glp.csv,)" \
 		pipeline
+
+dashboard: up ## Cria (ou recria) as perguntas e o dashboard no Metabase
+	$(COMPOSE) run --rm --build pipeline python metabase/setup_dashboard.py
 
 test: ## Testes unitários
 	pytest

@@ -18,6 +18,7 @@ RUN cp dbt/profiles.yml.example dbt/profiles.yml \
 COPY main.py ./
 COPY src ./src
 COPY scripts/run_pipeline.sh ./scripts/
+COPY metabase ./metabase
 
 RUN useradd --create-home --uid 1000 app && chown -R app /app
 USER app
