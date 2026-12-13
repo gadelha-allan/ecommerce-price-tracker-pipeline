@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -7,13 +7,13 @@ from src.extract import dataset_name, fetch_data, get_datasets, upload_to_s3
 from src.load import load_to_postgres
 from src.transform import transform_data
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 
 def run_pipeline():
     # Um único instante em UTC para toda a execução: todas as linhas e todos os
     # arquivos do Data Lake desta rodada carregam o mesmo extracted_at.
-    extracted_at = datetime.now(timezone.utc)
+    extracted_at = datetime.now(UTC)
     try:
         frames = []
         for dataset in get_datasets():

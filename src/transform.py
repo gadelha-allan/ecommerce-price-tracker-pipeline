@@ -1,6 +1,6 @@
 import io
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -64,14 +64,12 @@ def transform_data(raw_csv, extracted_at=None):
     execução e estar em UTC.
     """
     if extracted_at is None:
-        extracted_at = datetime.now(timezone.utc)
+        extracted_at = datetime.now(UTC)
     if extracted_at.tzinfo is None:
         raise ValueError("extracted_at precisa ter fuso horário (UTC)")
 
     try:
-        raw = pd.read_csv(
-            io.StringIO(raw_csv), sep=";", dtype=str, usecols=list(SOURCE_COLUMNS)
-        )
+        raw = pd.read_csv(io.StringIO(raw_csv), sep=";", dtype=str, usecols=list(SOURCE_COLUMNS))
         df = raw.rename(columns=SOURCE_COLUMNS).apply(lambda col: col.str.strip())
 
         df["station_cnpj"] = df["station_cnpj"].str.replace(r"\D", "", regex=True)

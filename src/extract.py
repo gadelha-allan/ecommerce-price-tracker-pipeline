@@ -16,9 +16,7 @@ logger = logging.getLogger(__name__)
 # A busca pública do Mercado Livre passou a exigir OAuth (403 sem token), então a
 # fonte agora é a série de preços de combustíveis da ANP: dados abertos, sem
 # autenticação, com o preço de cada posto e produto coletado semana a semana.
-ANP_BASE_URL = (
-    "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/qus"
-)
+ANP_BASE_URL = "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/qus"
 ANP_DATASETS = ("gasolina-etanol", "diesel-gnv", "glp")
 MAX_ATTEMPTS = int(os.getenv("ANP_MAX_ATTEMPTS", "4"))
 

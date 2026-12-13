@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 import requests
@@ -87,7 +87,7 @@ def test_upload_to_s3_usa_endpoint_do_ambiente(mocker, monkeypatch):
     monkeypatch.setenv("MINIO_ENDPOINT", "http://minio:9000")
     client = mocker.patch("boto3.client")
 
-    extract.upload_to_s3("a;b\n", "glp", datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc))
+    extract.upload_to_s3("a;b\n", "glp", datetime(2026, 12, 1, 3, 0, tzinfo=UTC))
 
     assert client.call_args.kwargs["endpoint_url"] == "http://minio:9000"
     put = client.return_value.put_object.call_args.kwargs

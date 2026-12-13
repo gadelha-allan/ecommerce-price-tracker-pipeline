@@ -2,7 +2,7 @@
 
 Pipeline de dados que extrai os preços de combustíveis coletados pela ANP em postos de todo o Brasil, guarda o dado bruto em um Data Lake, carrega de forma idempotente em um Data Warehouse e aplica transformação e testes de qualidade com dbt. Os dados tratados alimentam dashboards no Metabase.
 
-![Python](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
 ![dbt](https://img.shields.io/badge/dbt-transform-FF694B?logo=dbt&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
@@ -47,7 +47,7 @@ O dado bruto é carregado primeiro, sem tratamento — tanto no Data Lake (bucke
 
 | Camada | Tecnologia | Papel |
 |---|---|---|
-| Linguagem | Python 3.9+ | Extração e execução do pipeline |
+| Linguagem | Python 3.11+ | Extração e execução do pipeline |
 | Extração | `requests` | Download dos CSVs de dados abertos da ANP |
 | Data Lake | MinIO (S3-compatible) | Armazenamento do dado bruto (camada bronze) |
 | Banco de dados | PostgreSQL 15 | Data Warehouse (raw + staging) |
@@ -79,7 +79,7 @@ ecommerce-price-tracker-pipeline/
 
 ## ▶️ Como executar
 
-**Pré-requisitos:** Docker + Docker Compose, Python 3.9+
+**Pré-requisitos:** Docker + Docker Compose, Python 3.11+
 
 **1. Clonar o repositório**
 ```bash
@@ -107,9 +107,10 @@ docker-compose up -d
 ```
 Postgres em `localhost:5432`, Metabase em `localhost:3000`, MinIO em `localhost:9000` (console em `9001`).
 
-**4. Instalar as dependências**
+**4. Instalar as dependências** (versões fixadas; `requirements-dev.txt` inclui pytest e Ruff)
 ```bash
-pip install -r requirements.txt
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
 ```
 
 **5. Tabela de histórico** — não há passo manual: `load.py` cria a tabela `price_snapshots` (`CREATE TABLE IF NOT EXISTS`, chave primária `(id, snapshot_date)`) antes de cada carga.

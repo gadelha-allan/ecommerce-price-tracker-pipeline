@@ -1,3 +1,16 @@
+[project]
+name = "ecommerce-price-tracker-pipeline"
+version = "0.2.0"
+description = "Pipeline ELT de preços de combustíveis da ANP: MinIO, Postgres e dbt."
+requires-python = ">=3.11"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
