@@ -1,0 +1,28 @@
+name: price_tracker
+version: "1.0.0"
+config-version: 2
+
+profile: price_tracker
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+vars:
+  # Queda mínima (em %) para uma redução de preço entrar em mart_price_drops
+  # como significativa.
+  price_drop_threshold_pct: 10
+
+models:
+  price_tracker:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

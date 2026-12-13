@@ -221,3 +221,10 @@ __marimo__/
 __pycache__/
 data/*.json
 data/*.csv
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/profiles.yml
+logs/
+dbt/.user.yml

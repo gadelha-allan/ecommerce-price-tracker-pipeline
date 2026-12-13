@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: mart_price_changes
+    description: >
+      Variação de preço de cada produto (posto x combustível) entre duas
+      coletas consecutivas. Uma linha por produto e data de coleta, exceto a
+      primeira coleta de cada produto.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [product_id, snapshot_date]
+    columns:
+      - name: days_since_previous
+        description: Dias entre esta coleta e a anterior do mesmo produto.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+      - name: price_change
+        description: Diferença em reais (preço atual - preço anterior).
+      - name: price_change_pct
+        description: Variação percentual em relação à coleta anterior.
+      - name: change_direction
+        description: alta, queda ou estável.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [alta, queda, estável]
+
+  - name: mart_price_drops
+    description: Reduções de preço entre coletas consecutivas.
+    columns:
+      - name: drop_pct
+        description: Queda percentual em relação à coleta anterior (valor positivo).
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+                inclusive: false
+      - name: is_significant
+        description: Queda de pelo menos var('price_drop_threshold_pct') por cento.
+
+  - name: mart_lowest_price_30d
+    description: >
+      Uma linha por produto com coleta nos últimos 30 dias: preço mais
+      recente, menor e maior preço da janela e quanto o preço atual está acima
+      do mínimo.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "lowest_price_30d <= latest_price and latest_price <= highest_price_30d"
+    columns:
+      - name: product_id
+        data_tests:
+          - unique
+          - not_null
+      - name: as_of_date
+        description: Data da coleta mais recente da base; a janela é (as_of_date - 30, as_of_date].
+      - name: is_at_lowest
+        description: Verdadeiro se o preço mais recente é o menor da janela.
+      - name: pct_above_lowest
+        description: Quanto o preço mais recente está acima do mínimo de 30 dias, em %.
+
+  - name: mart_weekly_avg_price
+    description: Preço médio, mínimo e máximo por semana, combustível e UF.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [week_start, product, state]

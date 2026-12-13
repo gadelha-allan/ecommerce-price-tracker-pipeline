@@ -1,0 +1,27 @@
+version: 2
+
+sources:
+  - name: anp
+    description: Snapshots de preço carregados por load.py a partir dos CSVs da ANP.
+    schema: "{{ env_var('DB_RAW_SCHEMA', 'public') }}"
+    tables:
+      - name: price_snapshots
+        config:
+          # A ANP publica uma vez por semana; mais de 8 dias sem carga indica
+          # que o pipeline parou de rodar.
+          loaded_at_field: extracted_at
+          freshness:
+            warn_after: {count: 8, period: day}
+            error_after: {count: 15, period: day}
+        description: >
+          Uma linha por produto (posto x combustível) e data de coleta. Chave
+          primária (id, snapshot_date); o histórico nunca é apagado.
+        columns:
+          - name: id
+            description: CNPJ do posto + produto, ex. 02844388000132-GASOLINA.
+          - name: snapshot_date
+            description: Data da coleta do preço pela ANP.
+          - name: price
+            description: Preço de venda; nulo quando a fonte traz valor inválido.
+          - name: extracted_at
+            description: Instante (UTC) da execução do pipeline que gravou a linha.

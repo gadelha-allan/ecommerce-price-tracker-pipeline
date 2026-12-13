@@ -1,0 +1,14 @@
+# Copie para dbt/profiles.yml (ignorado pelo git) ou aponte DBT_PROFILES_DIR
+# para esta pasta. Tudo vem das mesmas variáveis de ambiente do pipeline.
+price_tracker:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DB_HOST', 'localhost') }}"
+      port: "{{ env_var('DB_PORT', '5432') | as_number }}"
+      user: "{{ env_var('DB_USER') }}"
+      password: "{{ env_var('DB_PASS') }}"
+      dbname: "{{ env_var('DB_NAME') }}"
+      schema: analytics
+      threads: 4
