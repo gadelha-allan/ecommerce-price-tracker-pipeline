@@ -1,16 +1,15 @@
-version: '3.8'
 services:
   db:
-    image: postgres:15
+    image: docker.io/library/postgres:15
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASS}
       POSTGRES_DB: ${DB_NAME}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
 
   metabase:
-    image: metabase/metabase:latest
+    image: docker.io/metabase/metabase:latest
     ports:
       - "3000:3000"
     environment:
@@ -24,7 +23,8 @@ services:
       - db
 
   minio:
-    image: minio/minio
+    # A imagem minio/minio saiu do Docker Hub; pgsty/minio publica os mesmos binários.
+    image: docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     ports:
       - "9000:9000"
       - "9001:9001"

@@ -87,7 +87,7 @@ def fetch_data(dataset="gasolina-etanol"):
 def upload_to_s3(data, dataset, extracted_at, bucket_name="bronze", file_prefix="anp_"):
     s3_client = boto3.client(
         "s3",
-        endpoint_url="http://localhost:9000",
+        endpoint_url=os.getenv("MINIO_ENDPOINT", "http://localhost:9000"),
         aws_access_key_id=os.getenv("MINIO_USER", "admin"),
         aws_secret_access_key=os.getenv("MINIO_PASS", "admin123"),
     )

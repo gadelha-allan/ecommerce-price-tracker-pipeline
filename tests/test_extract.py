@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 import requests
 from tenacity import wait_none
@@ -79,3 +81,15 @@ def test_build_url_aceita_url_completa():
     assert build_url(url) == url
     assert dataset_name(url) == "11-gasolina-etanol"
     assert build_url("glp").endswith("/ultimas-4-semanas-glp.csv")
+
+
+def test_upload_to_s3_usa_endpoint_do_ambiente(mocker, monkeypatch):
+    monkeypatch.setenv("MINIO_ENDPOINT", "http://minio:9000")
+    client = mocker.patch("boto3.client")
+
+    extract.upload_to_s3("a;b\n", "glp", datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc))
+
+    assert client.call_args.kwargs["endpoint_url"] == "http://minio:9000"
+    put = client.return_value.put_object.call_args.kwargs
+    assert put["Bucket"] == "bronze"
+    assert put["Key"] == "anp_glp_20261201T030000Z.csv"
