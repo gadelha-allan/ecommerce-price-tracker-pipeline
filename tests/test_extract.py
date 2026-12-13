@@ -1,14 +1,27 @@
 import pytest
 import requests
+from tenacity import wait_none
 
-from src.extract import build_url, fetch_data
+from src import extract
+from src.extract import build_url, dataset_name, fetch_data, get_datasets
+
+
+@pytest.fixture(autouse=True)
+def sem_espera_no_retry(monkeypatch):
+    monkeypatch.setattr(extract._download.retry, "wait", wait_none())
+
+
+def _response(text="", status=200):
+    response = requests.Response()
+    response.status_code = status
+    response._content = text.encode("utf-8")
+    return response
 
 
 def test_fetch_data_sucesso(mocker):
-    mock_response = mocker.Mock()
-    mock_response.text = "Produto;Valor de Venda\nGASOLINA;5,89\n"
-    mock_response.raise_for_status.return_value = None
-    mock_get = mocker.patch("requests.get", return_value=mock_response)
+    mock_get = mocker.patch(
+        "requests.get", return_value=_response("Produto;Valor de Venda\nGASOLINA;5,89\n")
+    )
 
     data = fetch_data("gasolina-etanol")
 
@@ -16,10 +29,53 @@ def test_fetch_data_sucesso(mocker):
     mock_get.assert_called_once_with(build_url("gasolina-etanol"), timeout=60)
 
 
-def test_fetch_data_propaga_erro_http(mocker):
-    mock_response = mocker.Mock()
-    mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError("404")
-    mocker.patch("requests.get", return_value=mock_response)
+def test_fetch_data_remove_bom(mocker):
+    mocker.patch("requests.get", return_value=_response("﻿Produto\nGLP\n"))
+
+    assert fetch_data("glp").startswith("Produto")
+
+
+def test_fetch_data_nao_repete_erro_4xx(mocker):
+    mock_get = mocker.patch("requests.get", return_value=_response(status=404))
 
     with pytest.raises(requests.exceptions.HTTPError):
         fetch_data("glp")
+    assert mock_get.call_count == 1
+
+
+def test_fetch_data_repete_5xx_ate_conseguir(mocker):
+    mock_get = mocker.patch(
+        "requests.get",
+        side_effect=[_response(status=503), requests.ConnectionError("reset"), _response("ok")],
+    )
+
+    assert fetch_data("glp") == "ok"
+    assert mock_get.call_count == 3
+
+
+def test_fetch_data_desiste_depois_do_limite(mocker):
+    mock_get = mocker.patch("requests.get", side_effect=requests.Timeout("lento"))
+
+    with pytest.raises(requests.Timeout):
+        fetch_data("glp")
+    assert mock_get.call_count == extract.MAX_ATTEMPTS
+
+
+def test_get_datasets_padrao(monkeypatch):
+    monkeypatch.delenv("ANP_DATASETS", raising=False)
+
+    assert get_datasets() == ["gasolina-etanol", "diesel-gnv", "glp"]
+
+
+def test_get_datasets_configuravel(monkeypatch):
+    monkeypatch.setenv("ANP_DATASETS", " glp , https://exemplo.gov.br/11-glp.csv ,")
+
+    assert get_datasets() == ["glp", "https://exemplo.gov.br/11-glp.csv"]
+
+
+def test_build_url_aceita_url_completa():
+    url = "https://exemplo.gov.br/arquivos/2026/11-gasolina-etanol.csv"
+
+    assert build_url(url) == url
+    assert dataset_name(url) == "11-gasolina-etanol"
+    assert build_url("glp").endswith("/ultimas-4-semanas-glp.csv")

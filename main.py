@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-from src.extract import ANP_DATASETS, fetch_data, upload_to_s3
+from src.extract import dataset_name, fetch_data, get_datasets, upload_to_s3
 from src.load import load_to_postgres
 from src.transform import transform_data
 
@@ -16,12 +16,12 @@ def run_pipeline():
     extracted_at = datetime.now(timezone.utc)
     try:
         frames = []
-        for dataset in ANP_DATASETS:
-            logging.info(f"--- Extração e Data Lake: {dataset} ---")
+        for dataset in get_datasets():
+            logging.info(f"--- Extração e Data Lake: {dataset_name(dataset)} ---")
             raw_csv = fetch_data(dataset)
             upload_to_s3(raw_csv, dataset, extracted_at)
 
-            logging.info(f"--- Transformação: {dataset} ---")
+            logging.info(f"--- Transformação: {dataset_name(dataset)} ---")
             frames.append(transform_data(raw_csv, extracted_at))
 
         logging.info("--- Carga Idempotente ---")
