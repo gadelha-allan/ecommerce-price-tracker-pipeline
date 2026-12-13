@@ -22,7 +22,7 @@ env:
   DB_HOST: localhost
   DB_PORT: "5432"
   MINIO_ENDPOINT: http://localhost:9000
-  MINIO_USER: ci
+  MINIO_USER: ci-runner
   MINIO_IMAGE: docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
 
 jobs:
