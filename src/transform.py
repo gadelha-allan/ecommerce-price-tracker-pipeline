@@ -1,34 +1,99 @@
 import io
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# Colunas do CSV da ANP que o pipeline usa, já com o nome de destino. Endereço,
+# CEP e valor de compra (sempre vazio na série atual) ficam só no Data Lake.
+SOURCE_COLUMNS = {
+    "Regiao - Sigla": "region",
+    "Estado - Sigla": "state",
+    "Municipio": "city",
+    "Revenda": "station_name",
+    "CNPJ da Revenda": "station_cnpj",
+    "Produto": "product",
+    "Data da Coleta": "snapshot_date",
+    "Valor de Venda": "price",
+    "Unidade de Medida": "unit",
+    "Bandeira": "brand",
+}
 
-def transform_data(raw_csv):
+OUTPUT_COLUMNS = [
+    "id",
+    "snapshot_date",
+    "product",
+    "station_cnpj",
+    "station_name",
+    "brand",
+    "city",
+    "state",
+    "region",
+    "unit",
+    "price",
+    "currency_id",
+    "extracted_at",
+]
+
+STRING_COLUMNS = [
+    "id",
+    "product",
+    "station_cnpj",
+    "station_name",
+    "brand",
+    "city",
+    "state",
+    "region",
+    "unit",
+    "currency_id",
+]
+
+
+def parse_price(values):
+    """Converte '5,89' em 5.89; valores inválidos viram NaN, nunca zero."""
+    return pd.to_numeric(values.str.replace(",", ".", regex=False), errors="coerce")
+
+
+def transform_data(raw_csv, extracted_at=None):
+    """Seleciona e tipa as colunas usadas a partir do CSV bruto da ANP.
+
+    Cada linha de saída é um snapshot: o preço de um produto (posto x
+    combustível) na data da coleta. extracted_at deve ser o mesmo para toda a
+    execução e estar em UTC.
+    """
+    if extracted_at is None:
+        extracted_at = datetime.now(UTC)
+    if extracted_at.tzinfo is None:
+        raise ValueError("extracted_at precisa ter fuso horário (UTC)")
+
     try:
-        df = pd.read_csv(io.StringIO(raw_csv), sep=";", dtype=str)
+        raw = pd.read_csv(io.StringIO(raw_csv), sep=";", dtype=str, usecols=list(SOURCE_COLUMNS))
+        df = raw.rename(columns=SOURCE_COLUMNS).apply(lambda col: col.str.strip())
 
-        cnpj = df["CNPJ da Revenda"].str.replace(r"\D", "", regex=True)
-        df["id"] = cnpj + "-" + df["Produto"].str.strip().str.replace(" ", "_")
-        df["title"] = (
-            df["Produto"].str.strip() + " - " + df["Revenda"].str.strip()
-            + " (" + df["Municipio"].str.strip() + "/" + df["Estado - Sigla"].str.strip() + ")"
-        )
-        df["price"] = pd.to_numeric(df["Valor de Venda"].str.replace(",", "."), errors="coerce")
+        df["station_cnpj"] = df["station_cnpj"].str.replace(r"\D", "", regex=True)
+        df["id"] = df["station_cnpj"] + "-" + df["product"].str.replace(" ", "_")
+        df["snapshot_date"] = pd.to_datetime(df["snapshot_date"], format="%d/%m/%Y").dt.date
+        df["price"] = parse_price(df["price"]).round(3)
         df["currency_id"] = "BRL"
-        df["permalink"] = None
-        df["collected_at"] = pd.to_datetime(df["Data da Coleta"], format="%d/%m/%Y")
+        df["extracted_at"] = pd.Timestamp(extracted_at).tz_convert("UTC")
 
-        # A tabela prices guarda só o preço atual de cada posto e produto:
-        # fica a coleta mais recente de cada id.
-        df = df.sort_values("collected_at").drop_duplicates("id", keep="last")
-        df = df[["id", "title", "price", "currency_id", "permalink"]].copy()
-        df["extracted_at"] = datetime.now()
+        df = df[OUTPUT_COLUMNS].astype({col: "string" for col in STRING_COLUMNS})
 
-        logger.info(f"Conversão para DataFrame concluída: {len(df)} produtos.")
+        # A chave do histórico é (id, snapshot_date). Se a fonte repetir uma
+        # coleta, fica a última linha, para o UPSERT não atingir a mesma
+        # linha duas vezes.
+        before = len(df)
+        df = df.drop_duplicates(["id", "snapshot_date"], keep="last").reset_index(drop=True)
+        if len(df) < before:
+            logger.warning(f"{before - len(df)} coletas duplicadas descartadas.")
+
+        invalid = int(df["price"].isna().sum())
+        if invalid:
+            logger.warning(f"{invalid} linhas com preço inválido mantidas como nulo.")
+
+        logger.info(f"Transformação concluída: {len(df)} snapshots.")
         return df
     except Exception as e:
         logger.error(f"Erro ao converter dados: {e}")
