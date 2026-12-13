@@ -30,7 +30,7 @@ flowchart LR
     B -->|"CSV bruto"| C[("MinIO — bucket bronze")]
     B --> D["transform.py"]
     D --> E["load.py — UPSERT"]
-    E --> F[("PostgreSQL — prices")]
+    E --> F[("PostgreSQL — price_snapshots")]
     F --> G["dbt - stg_prices"]
     G --> H["dbt test"]
     F --> I["Metabase"]
@@ -41,7 +41,7 @@ flowchart LR
 O dado bruto é carregado primeiro, sem tratamento — tanto no Data Lake (bucket `bronze` no MinIO) quanto em uma tabela raw no Postgres. A transformação (renomear colunas, tipar, tratar nulos) acontece depois, em SQL, dentro do próprio Data Warehouse, via dbt. Isso preserva o dado original para reprocessamento/auditoria e usa o banco para o trabalho pesado.
 
 **Carga idempotente**
-`load.py` não faz um `INSERT` simples. Ele grava os dados em uma tabela temporária e executa um `UPSERT` (`INSERT ... ON CONFLICT (id) DO UPDATE`) na tabela final — rodar o pipeline várias vezes no mesmo dia atualiza os preços existentes em vez de duplicar produtos.
+`load.py` não faz um `INSERT` simples. Ele copia os dados (`COPY`) para uma tabela temporária e executa um `UPSERT` (`INSERT ... ON CONFLICT (id, snapshot_date) DO UPDATE`) na tabela `price_snapshots`. Cada linha é o preço de um produto (posto × combustível) em uma data de coleta: rodar o pipeline de novo atualiza os snapshots já carregados em vez de duplicá-los, e o histórico das semanas anteriores nunca é apagado.
 
 ## 🧰 Stack
 
@@ -112,17 +112,7 @@ Postgres em `localhost:5432`, Metabase em `localhost:3000`, MinIO em `localhost:
 pip install -r requirements.txt
 ```
 
-**5. Criar a tabela raw** — o `UPSERT` de `load.py` depende de uma chave única em `id`:
-```sql
-CREATE TABLE prices (
-    id VARCHAR PRIMARY KEY,
-    title TEXT,
-    price NUMERIC,
-    currency_id VARCHAR(10),
-    permalink TEXT,
-    extracted_at TIMESTAMP
-);
-```
+**5. Tabela de histórico** — não há passo manual: `load.py` cria a tabela `price_snapshots` (`CREATE TABLE IF NOT EXISTS`, chave primária `(id, snapshot_date)`) antes de cada carga.
 
 **6. Testar, rodar o pipeline e o dbt**
 ```bash

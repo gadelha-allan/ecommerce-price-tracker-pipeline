@@ -6,36 +6,62 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Colunas do CSV da ANP que o pipeline usa. Endereço, CEP e valor de compra
-# (sempre vazio na série atual) ficam só no dado bruto do Data Lake.
-SOURCE_COLUMNS = [
-    "Estado - Sigla",
-    "Municipio",
-    "Revenda",
-    "CNPJ da Revenda",
-    "Produto",
-    "Data da Coleta",
-    "Valor de Venda",
-    "Bandeira",
+# Colunas do CSV da ANP que o pipeline usa, já com o nome de destino. Endereço,
+# CEP e valor de compra (sempre vazio na série atual) ficam só no Data Lake.
+SOURCE_COLUMNS = {
+    "Regiao - Sigla": "region",
+    "Estado - Sigla": "state",
+    "Municipio": "city",
+    "Revenda": "station_name",
+    "CNPJ da Revenda": "station_cnpj",
+    "Produto": "product",
+    "Data da Coleta": "snapshot_date",
+    "Valor de Venda": "price",
+    "Unidade de Medida": "unit",
+    "Bandeira": "brand",
+}
+
+OUTPUT_COLUMNS = [
+    "id",
+    "snapshot_date",
+    "product",
+    "station_cnpj",
+    "station_name",
+    "brand",
+    "city",
+    "state",
+    "region",
+    "unit",
+    "price",
+    "currency_id",
+    "extracted_at",
 ]
 
-OUTPUT_DTYPES = {
-    "id": "string",
-    "title": "string",
-    "price": "float64",
-    "currency_id": "string",
-}
+STRING_COLUMNS = [
+    "id",
+    "product",
+    "station_cnpj",
+    "station_name",
+    "brand",
+    "city",
+    "state",
+    "region",
+    "unit",
+    "currency_id",
+]
 
 
 def parse_price(values):
     """Converte '5,89' em 5.89; valores inválidos viram NaN, nunca zero."""
-    return pd.to_numeric(values.str.strip().str.replace(",", ".", regex=False), errors="coerce")
+    return pd.to_numeric(values.str.replace(",", ".", regex=False), errors="coerce")
 
 
 def transform_data(raw_csv, extracted_at=None):
     """Seleciona e tipa as colunas usadas a partir do CSV bruto da ANP.
 
-    extracted_at deve ser o mesmo para toda a execução e estar em UTC.
+    Cada linha de saída é um snapshot: o preço de um produto (posto x
+    combustível) na data da coleta. extracted_at deve ser o mesmo para toda a
+    execução e estar em UTC.
     """
     if extracted_at is None:
         extracted_at = datetime.now(timezone.utc)
@@ -43,28 +69,33 @@ def transform_data(raw_csv, extracted_at=None):
         raise ValueError("extracted_at precisa ter fuso horário (UTC)")
 
     try:
-        raw = pd.read_csv(io.StringIO(raw_csv), sep=";", dtype=str, usecols=SOURCE_COLUMNS)
-        raw = raw.apply(lambda col: col.str.strip())
+        raw = pd.read_csv(
+            io.StringIO(raw_csv), sep=";", dtype=str, usecols=list(SOURCE_COLUMNS)
+        )
+        df = raw.rename(columns=SOURCE_COLUMNS).apply(lambda col: col.str.strip())
 
-        cnpj = raw["CNPJ da Revenda"].str.replace(r"\D", "", regex=True)
-        df = pd.DataFrame(
-            {
-                "id": cnpj + "-" + raw["Produto"].str.replace(" ", "_"),
-                "title": raw["Produto"] + " - " + raw["Revenda"]
-                + " (" + raw["Municipio"] + "/" + raw["Estado - Sigla"] + ")",
-                "price": parse_price(raw["Valor de Venda"]),
-                "currency_id": "BRL",
-            }
-        ).astype(OUTPUT_DTYPES)
-        collected_at = pd.to_datetime(raw["Data da Coleta"], format="%d/%m/%Y")
-
-        # A tabela prices guarda só o preço atual de cada posto e produto:
-        # fica a coleta mais recente de cada id.
-        df = df.loc[collected_at.sort_values(kind="stable").index]
-        df = df.drop_duplicates("id", keep="last").reset_index(drop=True)
+        df["station_cnpj"] = df["station_cnpj"].str.replace(r"\D", "", regex=True)
+        df["id"] = df["station_cnpj"] + "-" + df["product"].str.replace(" ", "_")
+        df["snapshot_date"] = pd.to_datetime(df["snapshot_date"], format="%d/%m/%Y").dt.date
+        df["price"] = parse_price(df["price"]).round(3)
+        df["currency_id"] = "BRL"
         df["extracted_at"] = pd.Timestamp(extracted_at).tz_convert("UTC")
 
-        logger.info(f"Transformação concluída: {len(df)} produtos.")
+        df = df[OUTPUT_COLUMNS].astype({col: "string" for col in STRING_COLUMNS})
+
+        # A chave do histórico é (id, snapshot_date). Se a fonte repetir uma
+        # coleta, fica a última linha, para o UPSERT não atingir a mesma
+        # linha duas vezes.
+        before = len(df)
+        df = df.drop_duplicates(["id", "snapshot_date"], keep="last").reset_index(drop=True)
+        if len(df) < before:
+            logger.warning(f"{before - len(df)} coletas duplicadas descartadas.")
+
+        invalid = int(df["price"].isna().sum())
+        if invalid:
+            logger.warning(f"{invalid} linhas com preço inválido mantidas como nulo.")
+
+        logger.info(f"Transformação concluída: {len(df)} snapshots.")
         return df
     except Exception as e:
         logger.error(f"Erro ao converter dados: {e}")
