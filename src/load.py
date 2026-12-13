@@ -15,8 +15,8 @@ TABLE_NAME = "price_snapshots"
 
 # Uma linha por produto (posto x combustível) e data de coleta. O histórico
 # nunca é apagado: rodar de novo só atualiza os snapshots já existentes.
-CREATE_TABLE_SQL = f"""
-CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+CREATE_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS {table_name} (
     id            VARCHAR(64)    NOT NULL,
     snapshot_date DATE           NOT NULL,
     product       VARCHAR(40)    NOT NULL,
@@ -49,8 +49,8 @@ def get_engine():
     return create_engine(url)
 
 
-def ensure_schema(connection):
-    connection.execute(text(CREATE_TABLE_SQL))
+def ensure_schema(connection, table_name=TABLE_NAME):
+    connection.execute(text(CREATE_TABLE_SQL.format(table_name=table_name)))
 
 
 def _copy_to_stage(connection, df, stage):
@@ -75,7 +75,7 @@ def load_to_postgres(df, engine=None, table_name=TABLE_NAME):
 
     try:
         with engine.begin() as connection:
-            ensure_schema(connection)
+            ensure_schema(connection, table_name)
             connection.execute(
                 text(
                     f"CREATE TEMP TABLE {stage} (LIKE {table_name} INCLUDING DEFAULTS) "
