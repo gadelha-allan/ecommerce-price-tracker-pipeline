@@ -1,27 +1,34 @@
 import logging
-from src.extract import fetch_data, upload_to_s3
-from src.transform import transform_data
+
+import pandas as pd
+
+from src.extract import ANP_DATASETS, fetch_data, upload_to_s3
 from src.load import load_to_postgres
+from src.transform import transform_data
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
+
 def run_pipeline():
     try:
-        logging.info("--- Extração e Data Lake ---")
-        raw_data = fetch_data("iphone", max_pages=3)
-        upload_to_s3(raw_data)
-        
-        logging.info("--- Transformação ---")
-        df_cleaned = transform_data(raw_data)
-        
+        frames = []
+        for dataset in ANP_DATASETS:
+            logging.info(f"--- Extração e Data Lake: {dataset} ---")
+            raw_csv = fetch_data(dataset)
+            upload_to_s3(raw_csv, dataset)
+
+            logging.info(f"--- Transformação: {dataset} ---")
+            frames.append(transform_data(raw_csv))
+
         logging.info("--- Carga Idempotente ---")
-        load_to_postgres(df_cleaned)
-        
+        load_to_postgres(pd.concat(frames, ignore_index=True))
+
         logging.info("Pipeline finalizado com sucesso!")
-        
+
     except Exception as e:
         logging.error(f"Falha crítica na execução do pipeline: {e}")
-        raise e 
+        raise
+
 
 if __name__ == "__main__":
     run_pipeline()
