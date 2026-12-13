@@ -5,12 +5,36 @@ models:
     description: >
       Snapshots com preço válido (não nulo e positivo), cada um com o preço e a
       data da coleta anterior do mesmo produto.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [product_id, snapshot_date]
     columns:
       - name: product_id
         description: CNPJ do posto + combustível.
+        data_tests:
+          - not_null
+      - name: price
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
       - name: previous_price
         description: Preço na coleta anterior do mesmo produto; nulo na primeira coleta.
       - name: previous_snapshot_date
         description: Data da coleta anterior do mesmo produto.
       - name: is_latest_snapshot
         description: Verdadeiro na coleta mais recente de cada produto.
+
+  - name: int_price_quarantine
+    description: >
+      Snapshots fora dos marts por preço nulo ou não positivo, com o motivo.
+      O teste not_null (warn) de stg_prices avisa quando há linhas aqui.
+    columns:
+      - name: reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["preço nulo", "preço não positivo"]

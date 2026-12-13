@@ -6,6 +6,13 @@ sources:
     schema: "{{ env_var('DB_RAW_SCHEMA', 'public') }}"
     tables:
       - name: price_snapshots
+        config:
+          # A ANP publica uma vez por semana; mais de 8 dias sem carga indica
+          # que o pipeline parou de rodar.
+          loaded_at_field: extracted_at
+          freshness:
+            warn_after: {count: 8, period: day}
+            error_after: {count: 15, period: day}
         description: >
           Uma linha por produto (posto x combustível) e data de coleta. Chave
           primária (id, snapshot_date); o histórico nunca é apagado.

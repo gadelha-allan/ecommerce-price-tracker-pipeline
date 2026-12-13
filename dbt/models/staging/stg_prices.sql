@@ -13,7 +13,9 @@ select
     state,
     region,
     unit,
-    cast(coalesce(price, 0) as numeric(10, 3)) as price,
+    -- Preço nulo segue nulo: vai para int_price_quarantine e dispara o teste
+    -- not_null (warn), em vez de virar zero e distorcer médias e mínimos.
+    cast(price as numeric(10, 3)) as price,
     currency_id,
     extracted_at
 from source

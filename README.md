@@ -119,10 +119,15 @@ pip install -r requirements-dev.txt
 ```bash
 pytest
 python main.py
-dbt run
-dbt test
+cp dbt/profiles.yml.example dbt/profiles.yml
+cd dbt && dbt deps && dbt build && dbt source freshness
 ```
 
 ## 🧪 Testes
 
-Cobertura atual: testes unitários de `fetch_data` (extração), com `pytest-mock` simulando a resposta da API — nenhuma chamada real acontece durante o teste. A qualidade dos dados transformados é validada via `dbt test` (`unique`/`not_null` em `product_id` e `price`).
+- **pytest**: extração com `pytest-mock` simulando as respostas HTTP (sucesso, BOM, retry em 5xx e erro de rede, 4xx sem retry, limite de tentativas), configuração de datasets e upload para o MinIO. Nenhuma chamada real acontece durante o teste.
+- **dbt** (`dbt build`):
+  - `stg_prices`: `dbt_utils.unique_combination_of_columns(product_id, snapshot_date)`, `not_null` nas chaves, `dbt_utils.accepted_range` com `price > 0` e `accepted_values` nos produtos (warn).
+  - Preço nulo **não vira zero**: o `not_null` de `price` avisa (warn) e a linha vai para `int_price_quarantine`, fora dos marts. Preço zero ou negativo falha o build.
+  - Marts: unicidade das chaves, `drop_pct` entre 0 e 100, `days_since_previous > 0` e `lowest_price_30d <= latest_price <= highest_price_30d`.
+  - `dbt source freshness`: warn com mais de 8 dias sem carga e erro com mais de 15 (`extracted_at`).
