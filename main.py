@@ -25,9 +25,11 @@ def run_pipeline():
             frames.append(transform_data(raw_csv, extracted_at))
 
         logging.info("--- Carga Idempotente ---")
-        load_to_postgres(pd.concat(frames, ignore_index=True))
+        snapshots = pd.concat(frames, ignore_index=True)
+        stats = load_to_postgres(snapshots)
 
         logging.info("Pipeline finalizado com sucesso!")
+        return {"snapshots": len(snapshots), **stats}
 
     except Exception as e:
         logging.error(f"Falha crítica na execução do pipeline: {e}")
