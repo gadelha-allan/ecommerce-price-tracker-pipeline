@@ -1,6 +1,5 @@
 import logging
 import os
-from datetime import datetime
 
 import boto3
 import requests
@@ -36,7 +35,7 @@ def fetch_data(dataset="gasolina-etanol"):
     return text
 
 
-def upload_to_s3(data, dataset, bucket_name="bronze", file_prefix="anp_"):
+def upload_to_s3(data, dataset, extracted_at, bucket_name="bronze", file_prefix="anp_"):
     s3_client = boto3.client(
         "s3",
         endpoint_url="http://localhost:9000",
@@ -49,7 +48,7 @@ def upload_to_s3(data, dataset, bucket_name="bronze", file_prefix="anp_"):
     except s3_client.exceptions.BucketAlreadyOwnedByYou:
         pass
 
-    file_name = f"{file_prefix}{dataset}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    file_name = f"{file_prefix}{dataset}_{extracted_at.strftime('%Y%m%dT%H%M%SZ')}.csv"
 
     try:
         s3_client.put_object(Bucket=bucket_name, Key=file_name, Body=data.encode("utf-8"))

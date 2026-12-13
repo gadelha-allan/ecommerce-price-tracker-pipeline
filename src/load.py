@@ -17,8 +17,8 @@ def load_to_postgres(df, table_name="prices"):
             df.to_sql(temp_table, connection, if_exists='replace', index=False)
             
             upsert_query = text(f"""
-                INSERT INTO {table_name} (id, title, price, currency_id, permalink, extracted_at)
-                SELECT id, title, price, currency_id, permalink, extracted_at
+                INSERT INTO {table_name} (id, title, price, currency_id, extracted_at)
+                SELECT id, title, price, currency_id, extracted_at
                 FROM {temp_table}
                 ON CONFLICT (id) DO UPDATE SET 
                     price = EXCLUDED.price,

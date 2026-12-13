@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -10,15 +11,18 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 
 
 def run_pipeline():
+    # Um único instante em UTC para toda a execução: todas as linhas e todos os
+    # arquivos do Data Lake desta rodada carregam o mesmo extracted_at.
+    extracted_at = datetime.now(timezone.utc)
     try:
         frames = []
         for dataset in ANP_DATASETS:
             logging.info(f"--- Extração e Data Lake: {dataset} ---")
             raw_csv = fetch_data(dataset)
-            upload_to_s3(raw_csv, dataset)
+            upload_to_s3(raw_csv, dataset, extracted_at)
 
             logging.info(f"--- Transformação: {dataset} ---")
-            frames.append(transform_data(raw_csv))
+            frames.append(transform_data(raw_csv, extracted_at))
 
         logging.info("--- Carga Idempotente ---")
         load_to_postgres(pd.concat(frames, ignore_index=True))
