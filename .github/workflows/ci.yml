@@ -13,6 +13,18 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # O Postgres efêmero do job aceita conexões sem senha (trust) e a senha do
+  # MinIO é gerada a cada execução: não há credencial fixa no workflow.
+  DB_USER: postgres
+  DB_PASS: ""
+  DB_NAME: price_tracker
+  DB_HOST: localhost
+  DB_PORT: "5432"
+  MINIO_ENDPOINT: http://localhost:9000
+  MINIO_USER: ci
+  MINIO_IMAGE: docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
@@ -39,3 +51,62 @@ jobs:
 
       - name: Testes unitários
         run: pytest -v
+
+  integration:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: docker.io/library/postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: price_tracker
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # A imagem do MinIO precisa do argumento "server /data", e service
+      # containers não aceitam command; por isso ele sobe aqui.
+      - name: Subir MinIO
+        run: |
+          MINIO_PASS=$(openssl rand -hex 16)
+          echo "::add-mask::$MINIO_PASS"
+          echo "MINIO_PASS=$MINIO_PASS" >> "$GITHUB_ENV"
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=$MINIO_USER -e MINIO_ROOT_PASSWORD=$MINIO_PASS \
+            $MINIO_IMAGE server /data
+          timeout 60 bash -c 'until curl -sf http://localhost:9000/minio/health/live; do sleep 2; done'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Testes de integração (Postgres + MinIO)
+        env:
+          RUN_INTEGRATION_TESTS: "1"
+        run: pytest -v -m integration
+
+      - name: dbt build sobre os dados carregados
+        working-directory: dbt
+        run: |
+          cp profiles.yml.example profiles.yml
+          dbt deps
+          dbt build --profiles-dir .
+          dbt source freshness --profiles-dir .

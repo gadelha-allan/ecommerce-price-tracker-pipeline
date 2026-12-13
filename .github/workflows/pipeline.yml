@@ -1,37 +1,97 @@
-name: Daily ETL Pipeline
+# Execução sob demanda do pipeline com os dados reais da ANP.
+#
+# Não há agendamento: o projeto não tem um Postgres gerenciado acessível pelo
+# GitHub, e carregar dados num banco que some ao fim do job não guardaria o
+# histórico. A execução contínua é local (make run). Este workflow serve para
+# conferir que a fonte real continua no formato esperado: baixa os CSVs da
+# ANP, carrega num Postgres efêmero, roda o dbt e publica um resumo.
+name: Pipeline com dados reais
 
 on:
-  schedule:
-    - cron: '0 3 * * *' # Roda todo dia às 03:00 AM
   workflow_dispatch:
+    inputs:
+      datasets:
+        description: Datasets da ANP (nomes ou URLs, separados por vírgula)
+        default: gasolina-etanol,diesel-gnv,glp
+
+permissions:
+  contents: read
+
+env:
+  # O Postgres efêmero do job aceita conexões sem senha (trust) e a senha do
+  # MinIO é gerada a cada execução: não há credencial fixa no workflow.
+  DB_USER: postgres
+  DB_PASS: ""
+  DB_NAME: price_tracker
+  DB_HOST: localhost
+  DB_PORT: "5432"
+  MINIO_ENDPOINT: http://localhost:9000
+  MINIO_USER: ci
 
 jobs:
-  build:
-  
+  run:
     runs-on: ubuntu-latest
-    env:
-      PYTHONDONTWRITEBYTECODE: 1
-      PYTHONUNBUFFERED: 1
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: docker.io/library/postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: price_tracker
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip' 
-      - name: Install dependencies
+      - name: Subir MinIO
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          MINIO_PASS=$(openssl rand -hex 16)
+          echo "::add-mask::$MINIO_PASS"
+          echo "MINIO_PASS=$MINIO_PASS" >> "$GITHUB_ENV"
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=$MINIO_USER -e MINIO_ROOT_PASSWORD=$MINIO_PASS \
+            docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
+          timeout 60 bash -c 'until curl -sf http://localhost:9000/minio/health/live; do sleep 2; done'
 
-      - name: Run ETL Pipeline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Extrair, gravar no Data Lake e carregar
         env:
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASS: ${{ secrets.DB_PASS }}
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_PORT: ${{ secrets.DB_PORT }}
-          DB_NAME: ${{ secrets.DB_NAME }}
+          ANP_DATASETS: ${{ inputs.datasets }}
         run: python main.py
+
+      - name: dbt build
+        working-directory: dbt
+        run: |
+          cp profiles.yml.example profiles.yml
+          dbt deps
+          dbt build --profiles-dir .
+
+      - name: Resumo
+        run: |
+          {
+            echo "## Quedas de preço acima de 10% na última semana"
+            echo
+            psql -h localhost -U postgres -d price_tracker --csv -c "
+              select product, station_name, city, state, previous_price, price, drop_pct
+              from marts.mart_price_drops
+              where is_significant
+                and snapshot_date > (select max(snapshot_date) from marts.mart_price_drops) - 7
+              order by drop_pct desc
+              limit 15" | sed 's/,/ | /g; 1a --- | --- | --- | --- | --- | --- | ---' | sed 's/^/| /; s/$/ |/'
+          } >> "$GITHUB_STEP_SUMMARY"
