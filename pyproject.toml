@@ -1,5 +1,5 @@
 [project]
-name = "ecommerce-price-tracker-pipeline"
+name = "fuel-price-tracker-pipeline"
 version = "0.2.0"
 description = "Pipeline ELT de preços de combustíveis da ANP: MinIO, Postgres e dbt."
 requires-python = ">=3.11"
