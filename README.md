@@ -1,6 +1,6 @@
 # 🛍️ Price Tracker — Pipeline ELT de preços de combustíveis (ANP)
 
-[![CI](https://github.com/gadelha-allan/ecommerce-price-tracker-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/gadelha-allan/ecommerce-price-tracker-pipeline/actions/workflows/ci.yml)
+[![CI](https://github.com/gadelha-allan/fuel-price-tracker-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/gadelha-allan/fuel-price-tracker-pipeline/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
 ![dbt](https://img.shields.io/badge/dbt-1.12-FF694B?logo=dbt&logoColor=white)
@@ -96,7 +96,7 @@ O que os dados mostram:
 ## 📂 Estrutura do projeto
 
 ```
-ecommerce-price-tracker-pipeline/
+fuel-price-tracker-pipeline/
 ├── src/
 │   ├── extract.py            # Download da ANP (retry) + upload para o MinIO
 │   ├── transform.py          # Seleção e tipos das colunas, extracted_at em UTC
@@ -131,8 +131,8 @@ A execução é **local**: o projeto não tem um banco gerenciado acessível pel
 **Pré-requisitos:** Docker (ou Podman) com Docker Compose e `make`. O Python 3.11+ só é necessário para rodar os testes fora do container.
 
 ```bash
-git clone https://github.com/gadelha-allan/ecommerce-price-tracker-pipeline.git
-cd ecommerce-price-tracker-pipeline
+git clone https://github.com/gadelha-allan/fuel-price-tracker-pipeline.git
+cd fuel-price-tracker-pipeline
 cp .env.example .env        # ajuste DB_PORT se a 5432 estiver ocupada e troque MB_ADMIN_PASSWORD
 ```
 
